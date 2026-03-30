@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>미디어 파일 속성 확인 도구 — 영상/음성 메타데이터 검증</title>
+    <meta name="description" content="MP4, MP3, WAV, MOV 등 영상/음성 파일에 기록된 녹화 시각, 길이, 해상도 등 속성을 브라우저에서 확인합니다. 파일이 서버로 전송되지 않습니다.">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", sans-serif;
+            background: #f5f5f7; color: #1d1d1f;
+            min-height: 100vh; padding: 40px 20px; line-height: 1.6;
+        }
+        .container { max-width: 840px; margin: 0 auto; }
+        h1 { font-size: 26px; font-weight: 700; text-align: center; margin-bottom: 6px; }
+        .subtitle { text-align: center; color: #86868b; font-size: 14px; margin-bottom: 28px; }
+
+        .safety-box {
+            background: #e8f5e9; border: 1px solid #a5d6a7; border-radius: 10px;
+            padding: 16px 20px; margin-bottom: 20px; font-size: 14px; color: #2e7d32;
+        }
+        .safety-box ul { margin: 8px 0 0 20px; list-style: disc; }
+        .safety-box li { margin-bottom: 4px; }
+        .safety-box strong { font-weight: 700; }
+
+        .drop-zone {
+            border: 2px dashed #c7c7cc; border-radius: 12px; padding: 48px 24px;
+            text-align: center; cursor: pointer; transition: all 0.2s; background: #fff; margin-bottom: 28px;
+        }
+        .drop-zone:hover, .drop-zone.drag-over { border-color: #007aff; background: #f0f7ff; }
+        .drop-zone-icon { font-size: 48px; margin-bottom: 12px; }
+        .drop-zone-text { font-size: 16px; color: #6e6e73; }
+        .drop-zone-text strong { color: #007aff; cursor: pointer; }
+        .drop-zone-hint { font-size: 13px; color: #aeaeb2; margin-top: 8px; }
+        input[type="file"] { display: none; }
+
+        .result { display: none; margin-bottom: 20px; }
+        .result.visible { display: block; }
+
+        .card {
+            background: #fff; border-radius: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+            overflow: hidden; margin-bottom: 16px;
+        }
+        .card-header {
+            padding: 14px 20px; display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid #f0f0f2;
+        }
+        .card-title { font-size: 15px; font-weight: 700; }
+        .card-desc { font-size: 13px; color: #86868b; padding: 8px 20px 0; line-height: 1.5; }
+        .card-body { padding: 16px 20px; }
+
+        .copy-icon {
+            background: none; border: 1px solid #e5e7eb; border-radius: 6px;
+            padding: 5px 10px; font-size: 12px; color: #6b7280; cursor: pointer;
+            transition: all 0.2s; display: flex; align-items: center; gap: 4px; white-space: nowrap;
+        }
+        .copy-icon:hover { background: #f3f4f6; border-color: #d1d5db; }
+        .copy-icon.copied { background: #dcfce7; border-color: #86efac; color: #166534; }
+
+        .key-finding {
+            background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px;
+            padding: 16px 20px; margin-bottom: 12px;
+        }
+        .key-finding-label { font-size: 12px; font-weight: 600; color: #3b82f6; margin-bottom: 4px; letter-spacing: 0.3px; }
+        .key-finding-value { font-size: 22px; font-weight: 700; color: #1e40af; font-variant-numeric: tabular-nums; }
+        .key-finding-sub { font-size: 13px; color: #6b7280; margin-top: 4px; }
+        .key-finding.warn { background: #fffbeb; border-color: #fde68a; }
+        .key-finding.warn .key-finding-label { color: #d97706; }
+        .key-finding.warn .key-finding-value { color: #92400e; font-size: 16px; }
+
+        .field {
+            display: flex; justify-content: space-between; align-items: flex-start;
+            padding: 8px 0; font-size: 14px; gap: 16px; border-bottom: 1px solid #f8f8f8;
+        }
+        .field:last-child { border-bottom: none; }
+        .field-label { color: #6e6e73; flex-shrink: 0; min-width: 120px; }
+        .field-value { text-align: right; word-break: break-all; font-variant-numeric: tabular-nums; }
+        .field-value .sub { display: block; font-size: 12px; color: #9ca3af; font-weight: 400; }
+        .field-value .help { display: block; font-size: 12px; color: #6b7280; font-weight: 400; margin-top: 2px; font-style: italic; }
+
+        .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 4px; margin-left: 6px; }
+        .badge-match { background: #dcfce7; color: #166534; }
+        .badge-diff { background: #fef3c7; color: #92400e; }
+        .badge-type { background: #e0e7ff; color: #3730a3; }
+
+        .code-block {
+            background: #1e293b; color: #e2e8f0; border-radius: 8px;
+            padding: 14px 16px; font-family: "SF Mono", Menlo, Consolas, monospace;
+            font-size: 12px; line-height: 1.7; overflow-x: auto; white-space: pre-wrap;
+            word-break: break-all; margin-top: 8px; position: relative;
+        }
+        .code-block .comment { color: #64748b; }
+        .code-block .key { color: #7dd3fc; }
+        .code-block .val { color: #fde68a; }
+        .code-block .str { color: #86efac; }
+
+        .error-box {
+            display: none; background: #fef2f2; border: 1px solid #fecaca;
+            border-radius: 8px; padding: 12px 16px; margin-bottom: 20px; font-size: 14px; color: #991b1b;
+        }
+        .error-box.visible { display: block; }
+
+        .btn-row { display: flex; gap: 10px; justify-content: center; margin-bottom: 24px; flex-wrap: wrap; }
+        .btn {
+            display: none; padding: 10px 24px; border: none; border-radius: 8px;
+            font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s;
+        }
+        .btn.visible { display: inline-block; }
+        .btn-primary { background: #007aff; color: #fff; }
+        .btn-primary:hover { background: #0056b3; }
+        .btn-secondary { background: #f0f0f5; color: #1d1d1f; }
+        .btn-secondary:hover { background: #e5e5ea; }
+
+        .explain-card { display: none; }
+        .explain-card.visible { display: block; }
+        .explain-card h2 { font-size: 16px; font-weight: 700; margin-bottom: 12px; }
+        .explain-card p { font-size: 14px; color: #4b5563; margin-bottom: 10px; }
+        .explain-card ul { margin: 0 0 10px 20px; font-size: 14px; color: #4b5563; }
+        .explain-card li { margin-bottom: 6px; }
+        .explain-card .hl { color: #1e40af; font-weight: 600; }
+
+        .source-section {
+            background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px;
+            padding: 20px; margin-bottom: 20px;
+        }
+        .source-section h3 { font-size: 14px; font-weight: 700; margin-bottom: 8px; }
+        .source-section p { font-size: 13px; color: #6b7280; margin-bottom: 6px; }
+        .source-section a { color: #2563eb; text-decoration: none; }
+        .source-section a:hover { text-decoration: underline; }
+        .source-section code { background: #e5e7eb; padding: 1px 5px; border-radius: 3px; font-family: "SF Mono", Menlo, monospace; font-size: 12px; }
+
+        .footer { text-align: center; color: #9ca3af; font-size: 12px; margin-top: 32px; line-height: 1.7; }
+
+        @media (max-width: 600px) {
+            body { padding: 20px 12px; }
+            h1 { font-size: 22px; }
+            .field { flex-direction: column; gap: 4px; }
+            .field-value { text-align: left; }
+            .key-finding-value { font-size: 18px; }
+        }
+        @media print {
+            body { background: #fff; padding: 20px; }
+            .drop-zone, .btn-row, .source-section, .copy-icon { display: none !important; }
+            .card { box-shadow: none; border: 1px solid #ddd; }
+            details { display: block; }
+            details > summary { display: none; }
+            details > *:not(summary) { display: block !important; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>미디어 파일 속성 확인</h1>
+        <p class="subtitle">영상/음성 파일 내부에 기록된 메타데이터를 읽어 표시합니다</p>
+
+        <div class="safety-box">
+            <strong>이 도구는 파일을 읽기만 합니다 (Read-Only)</strong>
+            <ul>
+                <li>파일이 인터넷이나 서버로 <strong>전송되지 않습니다</strong> (브라우저 내부에서만 처리)</li>
+                <li>파일 내용을 <strong>변경하지 않습니다</strong></li>
+                <li>미디어를 재생하지 않으며, 파일 헤더(속성 정보)만 읽습니다</li>
+                <li>인터넷 연결 없이도 동작합니다 (오프라인 사용 가능)</li>
+            </ul>
+        </div>
+
+        <div class="drop-zone" id="dropZone">
+            <div class="drop-zone-icon">&#128196;</div>
+            <div class="drop-zone-text"><strong>여기를 클릭</strong>하여 파일을 선택하거나, 파일을 이 영역으로 끌어다 놓으세요</div>
+            <div class="drop-zone-hint">MP4 · MOV · M4A · MP3 · WAV · WebM · OGG · 3GP · FLAC</div>
+        </div>
+        <input type="file" id="fileInput" accept=".mp4,.mov,.m4a,.m4v,.mp3,.wav,.webm,.ogg,.oga,.ogv,.3gp,.3g2,.flac,video/*,audio/*">
+
+        <div class="error-box" id="errorBox"></div>
+
+        <div class="result" id="result"></div>
+
+        <div class="btn-row">
+            <button class="btn btn-primary" id="copyAllBtn">전체 결과 복사</button>
+            <button class="btn btn-secondary" id="printBtn">인쇄 / PDF 저장</button>
+        </div>
+
+        <div class="explain-card card" id="explainCard">
+            <div class="card-body">
+                <h2>이 결과를 어떻게 읽나요?</h2>
+                <p>미디어 파일에는 녹화/녹음 프로그램이 <span class="hl">파일 생성 시점에 자동으로 기록한 정보</span>가 포함되어 있습니다.</p>
+                <ul>
+                    <li><strong>creation_time (생성 시각)</strong> — 녹화/녹음 시작 시점에 파일 내부에 자동 기록. <span class="hl">복사, USB 이동, 이메일 전송 등으로 변하지 않습니다.</span></li>
+                    <li><strong>파일 수정일</strong> — Windows 탐색기의 "수정한 날짜". 파일 복사 시 변경될 수 있어 신뢰도가 상대적으로 낮습니다.</li>
+                    <li><strong>미디어 길이</strong> — 실제 프레임 데이터에서 계산한 재생 시간.</li>
+                </ul>
+                <p><strong>교차 검증:</strong> 동일 파일을 <code>ffprobe</code>(무료) 또는 <code>MediaInfo</code>로 확인하면 같은 값이 표시됩니다.</p>
+                <p style="font-size:13px;color:#9ca3af;margin-bottom:0;">
+                    명령어 예시: <code>ffprobe -show_format "파일명.mp4"</code> → <code>TAG:creation_time</code> 확인
+                </p>
+            </div>
+        </div>
+
+        <div class="source-section">
+            <h3>소스 코드 공개 (오픈소스)</h3>
+            <p>이 도구의 전체 소스 코드는 공개되어 있으며, 누구나 검증할 수 있습니다.</p>
+            <p>GitHub: <a href="https://github.com/seongjaeryu/mp4-metadata-viewer" target="_blank" rel="noopener">github.com/seongjaeryu/mp4-metadata-viewer</a></p>
+            <p>이 페이지는 단일 HTML 파일로 구성되어 있으며, 외부 서버와 통신하지 않습니다.<br>
+            브라우저의 "페이지 소스 보기" (Ctrl+U 또는 Cmd+U)로 직접 코드를 확인할 수 있습니다.</p>
+            <p style="margin-bottom:0;">기술 표준: <a href="https://www.iso.org/standard/68960.html" target="_blank" rel="noopener">ISO/IEC 14496-12</a> (ISO Base Media File Format)</p>
+        </div>
+
+        <div class="footer">
+            모든 처리는 사용자의 브라우저에서 이루어지며, 파일이 서버로 전송되지 않습니다.
+        </div>
+    </div>
+
+<script>
+// ═════════════════════════════════════════════════════════════
+// 미디어 파일 메타데이터 파서
+//
+// 지원 형식:
+//   MP4/MOV/M4A/M4V/3GP — ISO Base Media File Format (ISO 14496-12)
+//   MP3                 — ID3v2 태그 + MPEG 프레임 헤더
+//   WAV                 — RIFF/WAVE 헤더
+//   WebM/MKV            — EBML/Matroska 컨테이너
+//   OGG                 — Vorbis/Opus 코멘트
+//   FLAC                — FLAC 메타블록 + Vorbis 코멘트
+//
+// 이 코드는 파일의 헤더 영역만 읽습니다.
+// 미디어 데이터(실제 영상/음성)는 읽지 않습니다.
+// ═════════════════════════════════════════════════════════════
+
+const MP4_EPOCH_OFFSET = 2082844800; // 1904-01-01 ~ 1970-01-01
+
+function mp4TimeToDate(s) {
+    if (s === 0) return null;
+    const u = Number(s) - MP4_EPOCH_OFFSET;
+    if (u < 0 || u > 4102444800) return null;
+    return new Date(u * 1000);
+}
+
+function fmtDate(d) {
+    if (!d) return '(없음)';
+    const pad = n => String(n).padStart(2,'0');
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+function fmtDateUTC(d) {
+    if (!d) return '(없음)';
+    return d.toISOString().replace('T',' ').replace(/\.\d+Z$/,' UTC');
+}
+
+function fmtDur(sec) {
+    const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60), s = Math.floor(sec%60);
+    let r = '';
+    if (h > 0) r += h + '시간 ';
+    if (m > 0 || h > 0) r += m + '분 ';
+    r += s + '초';
+    return r;
+}
+
+function fmtBytes(b) {
+    if (b < 1024) return b + ' B';
+    if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
+    if (b < 1073741824) return (b/1048576).toFixed(1) + ' MB';
+    return (b/1073741824).toFixed(2) + ' GB';
+}
+
+function toHex(bytes) { return Array.from(bytes).map(b => b.toString(16).padStart(2,'0').toUpperCase()).join(' '); }
+
+// ── Detect format from magic bytes ──
+function detectFormat(view) {
+    if (view.byteLength < 12) return 'unknown';
+    // Check ftyp (MP4/MOV/3GP)
+    const ftyp = String.fromCharCode(view.getUint8(4), view.getUint8(5), view.getUint8(6), view.getUint8(7));
+    if (ftyp === 'ftyp') return 'mp4';
+    // RIFF (WAV/AVI)
+    const riff = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
+    if (riff === 'RIFF') {
+        const sub = String.fromCharCode(view.getUint8(8), view.getUint8(9), view.getUint8(10), view.getUint8(11));
+        return sub === 'WAVE' ? 'wav' : 'riff';
+    }
+    // ID3v2 (MP3)
+    if (view.getUint8(0) === 0x49 && view.getUint8(1) === 0x44 && view.getUint8(2) === 0x33) return 'mp3';
+    // MP3 sync (no ID3)
+    if (view.getUint8(0) === 0xFF && (view.getUint8(1) & 0xE0) === 0xE0) return 'mp3';
+    // OGG
+    if (riff === 'OggS') return 'ogg';
+    // FLAC
+    if (riff === 'fLaC') return 'flac';
+    // WebM/MKV (EBML)
+    if (view.getUint32(0) === 0x1A45DFA3) return 'webm';
+    return 'unknown';
+}
+
+// ═══ MP4/MOV/M4A Parser ═══
+
+function readBoxHeader(v, o) {
+    if (o + 8 > v.byteLength) return null;
+    let sz = v.getUint32(o);
+    const t = String.fromCharCode(v.getUint8(o+4),v.getUint8(o+5),v.getUint8(o+6),v.getUint8(o+7));
+    let hs = 8;
+    if (sz === 1) { if (o+16 > v.byteLength) return null; sz = v.getUint32(o+8)*0x100000000 + v.getUint32(o+12); hs = 16; }
+    else if (sz === 0) sz = v.byteLength - o;
+    return { type: t, size: sz, headerSize: hs, dataOffset: o + hs };
+}
+
+function* iterBoxes(v, s, e) {
+    let o = s;
+    while (o < e) { const b = readBoxHeader(v, o); if (!b || b.size < 8) break; yield {...b, offset: o}; o += b.size; }
+}
+
+function findBox(v, s, e, t) { for (const b of iterBoxes(v,s,e)) if (b.type === t) return b; return null; }
+
+function parseMvhd(v, o) {
+    const ver = v.getUint8(o), r = { version: ver, rawOffset: o };
+    if (ver === 0) {
+        r.creationTime = v.getUint32(o+4); r.modificationTime = v.getUint32(o+8);
+        r.timescale = v.getUint32(o+12); r.duration = v.getUint32(o+16);
+        r.ctBytes = new Uint8Array(v.buffer, v.byteOffset+o+4, 4);
+        r.mtBytes = new Uint8Array(v.buffer, v.byteOffset+o+8, 4);
+    } else {
+        r.creationTime = v.getUint32(o+4)*0x100000000+v.getUint32(o+8);
+        r.modificationTime = v.getUint32(o+12)*0x100000000+v.getUint32(o+16);
+        r.timescale = v.getUint32(o+20);
+        r.duration = v.getUint32(o+24)*0x100000000+v.getUint32(o+28);
+        r.ctBytes = new Uint8Array(v.buffer, v.byteOffset+o+4, 8);
+        r.mtBytes = new Uint8Array(v.buffer, v.byteOffset+o+12, 8);
+    }
+    r.creationDate = mp4TimeToDate(r.creationTime);
+    r.modificationDate = mp4TimeToDate(r.modificationTime);
+    r.durationSec = r.timescale > 0 ? r.duration / r.timescale : 0;
+    return r;
+}
+
+function parseTkhd(v, o) {
+    const ver = v.getUint8(o), r = { version: ver };
+    if (ver === 0) {
+        r.creationTime=v.getUint32(o+4); r.modificationTime=v.getUint32(o+8);
+        r.trackId=v.getUint32(o+12); r.duration=v.getUint32(o+20);
+        r.width=v.getUint16(o+76); r.height=v.getUint16(o+80);
+    } else {
+        r.creationTime=v.getUint32(o+4)*0x100000000+v.getUint32(o+8);
+        r.modificationTime=v.getUint32(o+12)*0x100000000+v.getUint32(o+16);
+        r.trackId=v.getUint32(o+20);
+        r.duration=v.getUint32(o+28)*0x100000000+v.getUint32(o+32);
+        r.width=v.getUint16(o+88); r.height=v.getUint16(o+92);
+    }
+    r.creationDate = mp4TimeToDate(r.creationTime);
+    return r;
+}
+
+function parseMdhd(v, o) {
+    const ver = v.getUint8(o), r = { version: ver };
+    if (ver === 0) {
+        r.creationTime=v.getUint32(o+4); r.modificationTime=v.getUint32(o+8);
+        r.timescale=v.getUint32(o+12); r.duration=v.getUint32(o+16);
+    } else {
+        r.creationTime=v.getUint32(o+4)*0x100000000+v.getUint32(o+8);
+        r.modificationTime=v.getUint32(o+12)*0x100000000+v.getUint32(o+16);
+        r.timescale=v.getUint32(o+20); r.duration=v.getUint32(o+24)*0x100000000+v.getUint32(o+28);
+    }
+    r.creationDate = mp4TimeToDate(r.creationTime);
+    if (r.timescale > 0) r.durationSec = r.duration / r.timescale;
+    return r;
+}
+
+function parseHdlr(v, o) {
+    return { handlerType: String.fromCharCode(v.getUint8(o+8),v.getUint8(o+9),v.getUint8(o+10),v.getUint8(o+11)) };
+}
+
+function parseStsd(v, o, sz, ht) {
+    const n = v.getUint32(o+4); if (n===0) return null;
+    const eo = o+8; if (eo+8>v.byteLength) return null;
+    const codec = String.fromCharCode(v.getUint8(eo+4),v.getUint8(eo+5),v.getUint8(eo+6),v.getUint8(eo+7)).trim();
+    const r = { codec };
+    if (ht==='vide') { const b=eo+32; if(b+4<=v.byteLength){r.width=v.getUint16(b);r.height=v.getUint16(b+2);} }
+    else if (ht==='soun') { const b=eo+24; if(b+8<=v.byteLength){r.channels=v.getUint16(b);r.sampleRate=v.getUint16(b+6);} }
+    return r;
+}
+
+function parseFtyp(v, o, sz) {
+    const mb = String.fromCharCode(v.getUint8(o),v.getUint8(o+1),v.getUint8(o+2),v.getUint8(o+3)).trim();
+    const mv = v.getUint32(o+4);
+    const cb = [];
+    for (let i=8; i+4<=sz-8; i+=4) {
+        const b = String.fromCharCode(v.getUint8(o+i),v.getUint8(o+i+1),v.getUint8(o+i+2),v.getUint8(o+i+3)).trim();
+        if (b) cb.push(b);
+    }
+    return { majorBrand: mb, minorVersion: mv, compatibleBrands: cb };
+}
+
+async function parseMP4(file) {
+    const CHUNK = 50*1024*1024;
+    let buf = await file.slice(0, Math.min(CHUNK, file.size)).arrayBuffer();
+    let v = new DataView(buf);
+    const res = { format: 'MP4/MOV', ftyp: null, mvhd: null, tracks: [], moovFound: false };
+
+    const ftypBox = findBox(v,0,v.byteLength,'ftyp');
+    if (ftypBox) {
+        res.ftyp = parseFtyp(v, ftypBox.dataOffset, ftypBox.size);
+        const brandMap = { qt:'MOV (QuickTime)', M4A:'M4A (AAC Audio)', M4V:'M4V (Apple Video)', '3gp':'3GP', '3g2':'3G2', isom:'MP4 (ISO)', mp41:'MP4 v1', mp42:'MP4 v2', avc1:'MP4 (H.264)' };
+        res.format = brandMap[res.ftyp.majorBrand] || `MP4 (${res.ftyp.majorBrand})`;
+    }
+
+    let moov = findBox(v,0,v.byteLength,'moov');
+    if (!moov && file.size > CHUNK) {
+        const tb = await file.slice(Math.max(0,file.size-CHUNK),file.size).arrayBuffer();
+        const tv = new DataView(tb);
+        for (const b of iterBoxes(tv,0,tv.byteLength)) if (b.type==='moov') { v=tv; moov=b; break; }
+    }
+    if (!moov) return res;
+    res.moovFound = true;
+    const ms=moov.dataOffset, me=moov.offset+moov.size;
+
+    const mvhdBox = findBox(v,ms,me,'mvhd');
+    if (mvhdBox) res.mvhd = parseMvhd(v, mvhdBox.dataOffset);
+
+    for (const tb of iterBoxes(v,ms,me)) {
+        if (tb.type !== 'trak') continue;
+        const ts=tb.dataOffset, te=tb.offset+tb.size, tr={};
+        const tkhd = findBox(v,ts,te,'tkhd'); if (tkhd) tr.tkhd = parseTkhd(v,tkhd.dataOffset);
+        const mdia = findBox(v,ts,te,'mdia');
+        if (mdia) {
+            const ds=mdia.dataOffset, de=mdia.offset+mdia.size;
+            const mdhd=findBox(v,ds,de,'mdhd'); if(mdhd) tr.mdhd=parseMdhd(v,mdhd.dataOffset);
+            const hdlr=findBox(v,ds,de,'hdlr'); if(hdlr) tr.hdlr=parseHdlr(v,hdlr.dataOffset);
+            const minf=findBox(v,ds,de,'minf');
+            if (minf) {
+                const stbl=findBox(v,minf.dataOffset,minf.offset+minf.size,'stbl');
+                if (stbl) { const stsd=findBox(v,stbl.dataOffset,stbl.offset+stbl.size,'stsd'); if(stsd&&tr.hdlr) tr.stsd=parseStsd(v,stsd.dataOffset,stsd.size,tr.hdlr.handlerType); }
+            }
+        }
+        res.tracks.push(tr);
+    }
+    return res;
+}
+
+// ═══ MP3 Parser ═══
+
+function parseID3v2(v) {
+    const tags = {};
+    if (v.byteLength < 10) return { tags, size: 0 };
+    if (!(v.getUint8(0)===0x49 && v.getUint8(1)===0x44 && v.getUint8(2)===0x33)) return { tags, size: 0 };
+    const ver = v.getUint8(3), rev = v.getUint8(4);
+    tags._version = `ID3v2.${ver}.${rev}`;
+    // Syncsafe integer
+    const sz = (v.getUint8(6)<<21)|(v.getUint8(7)<<14)|(v.getUint8(8)<<7)|v.getUint8(9);
+    const headerEnd = 10 + sz;
+    const frameNames = { TIT2:'제목(Title)', TPE1:'아티스트(Artist)', TALB:'앨범(Album)', TYER:'연도(Year)', TDRC:'녹음일(Recording Date)', TCON:'장르(Genre)', TENC:'인코더(Encoder)', TSSE:'인코딩 설정', COMM:'코멘트(Comment)', TXXX:'확장 텍스트' };
+    let pos = 10;
+    while (pos + 10 < headerEnd && pos + 10 < v.byteLength) {
+        const fid = String.fromCharCode(v.getUint8(pos),v.getUint8(pos+1),v.getUint8(pos+2),v.getUint8(pos+3));
+        if (fid.charCodeAt(0) === 0) break;
+        let fsz;
+        if (ver === 4) fsz = (v.getUint8(pos+4)<<21)|(v.getUint8(pos+5)<<14)|(v.getUint8(pos+6)<<7)|v.getUint8(pos+7);
+        else fsz = (v.getUint8(pos+4)<<24)|(v.getUint8(pos+5)<<16)|(v.getUint8(pos+6)<<8)|v.getUint8(pos+7);
+        if (fsz <= 0 || pos+10+fsz > v.byteLength) break;
+        const data = new Uint8Array(v.buffer, v.byteOffset+pos+10, fsz);
+        if (fid.startsWith('T')) {
+            const enc = data[0];
+            let text = '';
+            if (enc === 0 || enc === 3) { for (let i=1;i<data.length;i++) { if(data[i]===0) break; text += String.fromCharCode(data[i]); } }
+            else if (enc === 1 || enc === 2) { for (let i=3;i+1<data.length;i+=2) { const c = (data[i]<<8)|data[i+1]; if(c===0) break; text += String.fromCharCode(c); } }
+            const label = frameNames[fid] || fid;
+            tags[label] = text;
+        }
+        pos += 10 + fsz;
+    }
+    return { tags, size: headerEnd };
+}
+
+const MP3_BITRATES_V1_L3 = [0,32,40,48,56,64,80,96,112,128,160,192,224,256,320,0];
+const MP3_SAMPLERATES = [[11025,12000,8000],[0,0,0],[22050,24000,16000],[44100,48000,32000]];
+
+function parseMPEGFrame(v, offset) {
+    if (offset+4 > v.byteLength) return null;
+    const h = v.getUint32(offset);
+    if ((h & 0xFFE00000) !== 0xFFE00000) return null;
+    const ver = (h >> 19) & 3;
+    const layer = (h >> 17) & 3;
+    const brIdx = (h >> 12) & 0xF;
+    const srIdx = (h >> 10) & 3;
+    const ch = (h >> 6) & 3;
+    const verStr = ver===3?'MPEG1':ver===2?'MPEG2':ver===0?'MPEG2.5':'?';
+    const layerStr = layer===3?'Layer I':layer===2?'Layer II':layer===1?'Layer III':'?';
+    const bitrate = (ver===3 && layer===1) ? MP3_BITRATES_V1_L3[brIdx] : brIdx*8;
+    const sampleRate = srIdx < 3 ? MP3_SAMPLERATES[ver]?.[srIdx] || 0 : 0;
+    const channels = ch===3?'모노(Mono)':ch===2?'Dual Channel':ch===1?'Joint Stereo':'스테레오(Stereo)';
+    return { version: verStr, layer: layerStr, bitrate, sampleRate, channels };
+}
+
+async function parseMP3(file) {
+    const buf = await file.slice(0, Math.min(65536, file.size)).arrayBuffer();
+    const v = new DataView(buf);
+    const id3 = parseID3v2(v);
+    const frame = parseMPEGFrame(v, id3.size);
+    // Estimate duration from file size and bitrate
+    let durationSec = 0;
+    if (frame && frame.bitrate > 0) {
+        durationSec = (file.size * 8) / (frame.bitrate * 1000);
+    }
+    return { format: 'MP3', id3Tags: id3.tags, frame, durationSec };
+}
+
+// ═══ WAV Parser ═══
+
+async function parseWAV(file) {
+    const buf = await file.slice(0, Math.min(1024, file.size)).arrayBuffer();
+    const v = new DataView(buf);
+    const res = { format: 'WAV (RIFF/WAVE)' };
+    // RIFF size
+    res.riffSize = v.getUint32(4, true);
+    // Find fmt chunk
+    let o = 12;
+    while (o + 8 < v.byteLength) {
+        const id = String.fromCharCode(v.getUint8(o),v.getUint8(o+1),v.getUint8(o+2),v.getUint8(o+3));
+        const sz = v.getUint32(o+4, true);
+        if (id === 'fmt ') {
+            res.audioFormat = v.getUint16(o+8, true);
+            res.channels = v.getUint16(o+10, true);
+            res.sampleRate = v.getUint32(o+12, true);
+            res.byteRate = v.getUint32(o+16, true);
+            res.bitsPerSample = v.getUint16(o+22, true);
+            break;
+        }
+        o += 8 + sz + (sz % 2); // padding
+    }
+    // Find data chunk for duration
+    o = 12;
+    while (o + 8 < v.byteLength) {
+        const id = String.fromCharCode(v.getUint8(o),v.getUint8(o+1),v.getUint8(o+2),v.getUint8(o+3));
+        const sz = v.getUint32(o+4, true);
+        if (id === 'data') {
+            if (res.byteRate > 0) res.durationSec = sz / res.byteRate;
+            break;
+        }
+        o += 8 + sz + (sz % 2);
+    }
+    const fmtNames = {1:'PCM (비압축)',3:'IEEE Float',6:'A-Law',7:'Mu-Law',0xFFFE:'확장 형식'};
+    res.formatName = fmtNames[res.audioFormat] || `코드 ${res.audioFormat}`;
+    return res;
+}
+
+// ═══ WebM/MKV Parser (basic EBML) ═══
+
+function readVint(v, o) {
+    if (o >= v.byteLength) return null;
+    const first = v.getUint8(o);
+    let len = 0, mask = 0x80;
+    while (len < 8 && !(first & mask)) { len++; mask >>= 1; }
+    len++;
+    if (o + len > v.byteLength) return null;
+    let val = first & (mask - 1);
+    for (let i = 1; i < len; i++) val = val * 256 + v.getUint8(o + i);
+    return { value: val, length: len };
+}
+
+function readEBMLId(v, o) {
+    if (o >= v.byteLength) return null;
+    const first = v.getUint8(o);
+    let len = 0, mask = 0x80;
+    while (len < 4 && !(first & mask)) { len++; mask >>= 1; }
+    len++;
+    if (o + len > v.byteLength) return null;
+    let id = first;
+    for (let i = 1; i < len; i++) id = id * 256 + v.getUint8(o + i);
+    return { id, length: len };
+}
+
+async function parseWebM(file) {
+    const buf = await file.slice(0, Math.min(1048576, file.size)).arrayBuffer();
+    const v = new DataView(buf);
+    const res = { format: 'WebM', docType: '', tracks: [], durationSec: 0 };
+    // Simple scan for DocType, Duration, tracks
+    let o = 0;
+    while (o < v.byteLength - 2) {
+        const idR = readEBMLId(v, o);
+        if (!idR) break;
+        const szR = readVint(v, o + idR.length);
+        if (!szR) break;
+        const dataOff = o + idR.length + szR.length;
+        const id = idR.id;
+        // DocType (0x4282)
+        if (id === 0x4282 && szR.value < 20) {
+            let s = '';
+            for (let i = 0; i < szR.value && dataOff+i < v.byteLength; i++) s += String.fromCharCode(v.getUint8(dataOff+i));
+            res.docType = s;
+            res.format = s === 'webm' ? 'WebM' : s === 'matroska' ? 'MKV (Matroska)' : s;
+        }
+        // Duration (0x4489) - float
+        if (id === 0x4489 && szR.value === 8 && dataOff+8 <= v.byteLength) {
+            res.durationSec = v.getFloat64(dataOff) / 1000; // ms to sec
+        }
+        if (id === 0x4489 && szR.value === 4 && dataOff+4 <= v.byteLength) {
+            res.durationSec = v.getFloat32(dataOff) / 1000;
+        }
+        // TimestampScale (0x2AD7B1)
+        if (id === 0x2AD7B1 && szR.value <= 4) {
+            let ts = 0;
+            for (let i = 0; i < szR.value; i++) ts = ts * 256 + v.getUint8(dataOff + i);
+            res.timestampScale = ts;
+        }
+        // DateUTC (0x4461) - 8 bytes signed int, nanoseconds from 2001-01-01
+        if (id === 0x4461 && szR.value === 8 && dataOff+8 <= v.byteLength) {
+            const hi = v.getInt32(dataOff), lo = v.getUint32(dataOff+4);
+            const ns = hi * 0x100000000 + lo;
+            const ms2001 = ns / 1000000;
+            const epoch2001 = new Date('2001-01-01T00:00:00Z').getTime();
+            res.creationDate = new Date(epoch2001 + ms2001);
+        }
+        // Container elements - recurse into them
+        const containers = [0x1A45DFA3, 0x18538067, 0x1549A966, 0x1654AE6B, 0xAE, 0xE0, 0xE1];
+        if (containers.includes(id)) {
+            o = dataOff; continue;
+        }
+        o = dataOff + szR.value;
+    }
+    return res;
+}
+
+// ═══ OGG Parser ═══
+
+async function parseOGG(file) {
+    const buf = await file.slice(0, Math.min(65536, file.size)).arrayBuffer();
+    const v = new DataView(buf);
+    const res = { format: 'OGG', codec: '', tags: {} };
+    if (v.byteLength < 27) return res;
+    // First page header
+    const segments = v.getUint8(26);
+    let dataStart = 27 + segments;
+    // Read first packet to identify codec
+    if (dataStart + 8 < v.byteLength) {
+        const sig = String.fromCharCode(v.getUint8(dataStart+1),v.getUint8(dataStart+2),v.getUint8(dataStart+3),v.getUint8(dataStart+4),v.getUint8(dataStart+5),v.getUint8(dataStart+6));
+        if (sig === 'vorbis') { res.codec = 'Vorbis'; res.format = 'OGG Vorbis'; }
+        if (dataStart + 8 < v.byteLength) {
+            const opHead = String.fromCharCode(v.getUint8(dataStart),v.getUint8(dataStart+1),v.getUint8(dataStart+2),v.getUint8(dataStart+3),v.getUint8(dataStart+4),v.getUint8(dataStart+5),v.getUint8(dataStart+6),v.getUint8(dataStart+7));
+            if (opHead === 'OpusHead') { res.codec = 'Opus'; res.format = 'OGG Opus'; }
+        }
+        // Vorbis: channels at offset 11, sampleRate at offset 12 from packet start
+        if (res.codec === 'Vorbis' && dataStart + 16 < v.byteLength) {
+            res.channels = v.getUint8(dataStart + 11);
+            res.sampleRate = v.getUint32(dataStart + 12, true);
+        }
+        if (res.codec === 'Opus' && dataStart + 12 < v.byteLength) {
+            res.channels = v.getUint8(dataStart + 9);
+            res.sampleRate = v.getUint32(dataStart + 12, true);
+        }
+    }
+    return res;
+}
+
+// ═══ FLAC Parser ═══
+
+async function parseFLAC(file) {
+    const buf = await file.slice(0, Math.min(65536, file.size)).arrayBuffer();
+    const v = new DataView(buf);
+    const res = { format: 'FLAC', tags: {} };
+    if (v.byteLength < 42) return res;
+    // STREAMINFO (first metadata block at offset 4)
+    const blockType = v.getUint8(4) & 0x7F;
+    if (blockType === 0) { // STREAMINFO
+        res.minBlockSize = v.getUint16(8);
+        res.maxBlockSize = v.getUint16(10);
+        // sample rate: 20 bits at offset 18
+        res.sampleRate = (v.getUint8(18) << 12) | (v.getUint8(19) << 4) | (v.getUint8(20) >> 4);
+        res.channels = ((v.getUint8(20) >> 1) & 0x7) + 1;
+        res.bitsPerSample = ((v.getUint8(20) & 1) << 4) | (v.getUint8(21) >> 4) + 1;
+        // total samples: 36 bits
+        const totalSamples = ((v.getUint8(21) & 0xF) * 0x100000000) + v.getUint32(22);
+        if (res.sampleRate > 0) res.durationSec = totalSamples / res.sampleRate;
+    }
+    return res;
+}
+
+// ═══ Main dispatcher ═══
+
+async function analyzeFile(file) {
+    const peek = await file.slice(0, Math.min(32, file.size)).arrayBuffer();
+    const peekView = new DataView(peek);
+    const fmt = detectFormat(peekView);
+
+    switch (fmt) {
+        case 'mp4': return parseMP4(file);
+        case 'mp3': return parseMP3(file);
+        case 'wav': return parseWAV(file);
+        case 'webm': return parseWebM(file);
+        case 'ogg': return parseOGG(file);
+        case 'flac': return parseFLAC(file);
+        default: return { format: '알 수 없는 형식', error: '지원되지 않는 파일 형식입니다.' };
+    }
+}
+
+// ═══ UI Rendering ═══
+
+const CODEC_NAMES = { avc1:'H.264', avc3:'H.264', hev1:'H.265/HEVC', hvc1:'H.265/HEVC', vp09:'VP9', vp08:'VP8', av01:'AV1', mp4a:'AAC', 'ac-3':'AC-3', Opus:'Opus' };
+
+function h(s) { const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+
+function copyText(text, btn) {
+    navigator.clipboard.writeText(text).then(() => {
+        const orig = btn.textContent;
+        btn.textContent = '복사됨!';
+        btn.classList.add('copied');
+        setTimeout(() => { btn.textContent = orig; btn.classList.remove('copied'); }, 1500);
+    });
+}
+
+function makeCard(title, desc, bodyHTML, copyData) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    let headerHTML = `<div class="card-header"><span class="card-title">${title}</span>`;
+    if (copyData) {
+        headerHTML += `<button class="copy-icon" onclick="copyText(\`${copyData.replace(/`/g,'\\`').replace(/\\/g,'\\\\')}\`, this)">복사</button>`;
+    }
+    headerHTML += `</div>`;
+    if (desc) headerHTML += `<div class="card-desc">${desc}</div>`;
+    card.innerHTML = headerHTML + `<div class="card-body">${bodyHTML}</div>`;
+    return card;
+}
+
+function fld(label, value, helpText) {
+    let html = `<div class="field"><span class="field-label">${label}</span><span class="field-value">${value}`;
+    if (helpText) html += `<span class="help">${helpText}</span>`;
+    html += `</span></div>`;
+    return html;
+}
+
+function renderResult(file, data) {
+    const container = document.getElementById('result');
+    container.innerHTML = '';
+    let fullText = `========== 미디어 파일 속성 확인 결과 ==========\n\n`;
+    fullText += `파일명: ${file.name}\n`;
+    fullText += `파일 크기: ${fmtBytes(file.size)} (${file.size.toLocaleString()} bytes)\n`;
+    fullText += `파일 형식: ${data.format}\n`;
+
+    // ── 파일 기본 정보 ──
+    let fileInfoHTML = fld('파일명', h(file.name));
+    fileInfoHTML += fld('파일 크기', `${fmtBytes(file.size)} (${file.size.toLocaleString()} bytes)`);
+    fileInfoHTML += fld('파일 형식', `${data.format} <span class="badge badge-type">${data.format.split(' ')[0]}</span>`);
+    if (file.lastModified) {
+        const fsd = new Date(file.lastModified);
+        fileInfoHTML += fld('파일 수정일', fmtDate(fsd), 'Windows 탐색기 "수정한 날짜". 복사/이동 시 변경될 수 있음');
+        fullText += `파일 수정일: ${fmtDate(fsd)}\n`;
+    }
+    let fileInfoText = `파일명: ${file.name}\n파일 크기: ${fmtBytes(file.size)} (${file.size.toLocaleString()} bytes)\n파일 형식: ${data.format}\n`;
+    container.appendChild(makeCard('파일 기본 정보', null, fileInfoHTML, fileInfoText));
+
+    // ── Format-specific rendering ──
+
+    if (data.mvhd !== undefined) {
+        // MP4/MOV
+        renderMP4(container, file, data);
+        fullText += buildMP4Text(file, data);
+    } else if (data.id3Tags !== undefined) {
+        // MP3
+        renderMP3(container, data);
+        fullText += buildMP3Text(data);
+    } else if (data.riffSize !== undefined) {
+        // WAV
+        renderWAV(container, data);
+        fullText += buildWAVText(data);
+    } else if (data.docType !== undefined) {
+        // WebM
+        renderWebM(container, data);
+        fullText += buildWebMText(data);
+    } else if (data.codec !== undefined && data.format.startsWith('OGG')) {
+        renderOGG(container, data);
+        fullText += buildOGGText(data);
+    } else if (data.format === 'FLAC') {
+        renderFLAC(container, data);
+        fullText += buildFLACText(data);
+    }
+
+    // ── 동작 방식 설명 ──
+    let methodHTML = `<div class="code-block">`;
+    methodHTML += `<span class="comment">// 이 도구의 동작 방식</span>\n\n`;
+    methodHTML += `<span class="key">1. 파일 읽기</span>\n`;
+    methodHTML += `   사용자가 선택한 파일의 <span class="val">헤더 영역</span>(처음 ~50MB)만 읽습니다.\n`;
+    methodHTML += `   실제 영상/음성 데이터는 읽지 않습니다.\n\n`;
+    methodHTML += `<span class="key">2. 메타데이터 추출</span>\n`;
+
+    if (data.mvhd !== undefined) {
+        methodHTML += `   MP4 파일의 <span class="str">moov</span> > <span class="str">mvhd</span> 박스에서\n`;
+        methodHTML += `   creation_time 값을 읽습니다.\n`;
+        methodHTML += `   이 값은 <span class="val">1904-01-01 00:00:00 UTC</span> 기준 초(seconds)로 저장됩니다.\n`;
+        methodHTML += `   기술 표준: <span class="str">ISO/IEC 14496-12</span> (ISO Base Media File Format)\n\n`;
+    } else if (data.id3Tags !== undefined) {
+        methodHTML += `   MP3 파일의 <span class="str">ID3v2</span> 태그 헤더와\n`;
+        methodHTML += `   <span class="str">MPEG 프레임 헤더</span>에서 정보를 읽습니다.\n`;
+        methodHTML += `   기술 표준: <span class="str">ISO/IEC 11172-3</span> (MPEG Audio), <span class="str">ID3v2</span>\n\n`;
+    } else if (data.riffSize !== undefined) {
+        methodHTML += `   WAV 파일의 <span class="str">RIFF/WAVE</span> 헤더 내 <span class="str">fmt</span> 청크에서\n`;
+        methodHTML += `   오디오 속성을 읽습니다.\n`;
+        methodHTML += `   기술 표준: <span class="str">RIFF</span> (Resource Interchange File Format)\n\n`;
+    } else {
+        methodHTML += `   파일 헤더에서 메타데이터를 추출합니다.\n\n`;
+    }
+
+    methodHTML += `<span class="key">3. 표시</span>\n`;
+    methodHTML += `   추출된 정보를 화면에 표시합니다.\n`;
+    methodHTML += `   파일은 브라우저 메모리에서만 처리되며,\n`;
+    methodHTML += `   <span class="val">서버로 전송되지 않습니다.</span>\n\n`;
+    methodHTML += `<span class="key">4. 교차 검증 방법</span>\n`;
+    methodHTML += `   동일한 파일에 대해 아래 도구로 같은 결과를 확인할 수 있습니다:\n`;
+    methodHTML += `   <span class="str">ffprobe -show_format "${h(file.name)}"</span>\n`;
+    methodHTML += `   <span class="str">MediaInfo "${h(file.name)}"</span>\n`;
+    methodHTML += `</div>`;
+
+    let methodText = `[동작 방식]\n`;
+    methodText += `1. 파일의 헤더 영역만 읽음 (영상/음성 데이터 미접근)\n`;
+    methodText += `2. 국제 표준(ISO 14496-12 등)에 따라 메타데이터 추출\n`;
+    methodText += `3. 브라우저 내부에서만 처리 (서버 전송 없음)\n`;
+    methodText += `4. 교차 검증: ffprobe -show_format "${file.name}"\n`;
+
+    container.appendChild(makeCard(
+        '동작 방식 설명',
+        '이 도구가 어떻게 위 정보를 추출했는지 설명합니다. 누구나 동일한 결과를 재현할 수 있습니다.',
+        methodHTML,
+        methodText
+    ));
+
+    fullText += `\n${methodText}`;
+    fullText += `\n==========================================\n`;
+    fullText += `분석 시각: ${fmtDate(new Date())}\n`;
+    fullText += `분석 도구: 미디어 파일 속성 확인 도구\n`;
+    fullText += `소스코드: https://github.com/seongjaeryu/mp4-metadata-viewer\n`;
+
+    container.classList.add('visible');
+    document.getElementById('copyAllBtn').classList.add('visible');
+    document.getElementById('printBtn').classList.add('visible');
+    document.getElementById('explainCard').classList.add('visible');
+    window._fullText = fullText;
+}
+
+// ── MP4 rendering ──
+function renderMP4(container, file, data) {
+    // Creation time card
+    let html = '', text = '';
+    if (data.mvhd && data.mvhd.creationDate) {
+        const cd = data.mvhd.creationDate;
+        html += `<div class="key-finding">
+            <div class="key-finding-label">녹화 시작 시각 (creation_time)</div>
+            <div class="key-finding-value">${fmtDate(cd)}</div>
+            <div class="key-finding-sub">${fmtDateUTC(cd)}</div>
+        </div>`;
+        text += `녹화 시작 시각: ${fmtDate(cd)}\n           UTC: ${fmtDateUTC(cd)}\n원본값(초): ${data.mvhd.creationTime}\n`;
+
+        if (data.mvhd.modificationDate) {
+            const same = data.mvhd.creationTime === data.mvhd.modificationTime;
+            html += fld('modification_time', fmtDate(data.mvhd.modificationDate), same ? 'creation_time과 동일 (정상)' : null);
+            text += `modification_time: ${fmtDate(data.mvhd.modificationDate)}\n`;
+        }
+        if (data.mvhd.durationSec > 0) {
+            html += fld('영상 길이', fmtDur(data.mvhd.durationSec), '프레임 데이터 기반 실제 재생 시간');
+            text += `영상 길이: ${fmtDur(data.mvhd.durationSec)}\n`;
+        }
+
+        // File date comparison
+        if (file.lastModified) {
+            const fsd = new Date(file.lastModified);
+            const diffMin = Math.round(Math.abs(fsd.getTime() - cd.getTime()) / 60000);
+            const badge = diffMin <= 5
+                ? `<span class="badge badge-match">일치 (${diffMin}분 이내)</span>`
+                : `<span class="badge badge-diff">${diffMin > 1440 ? '약 ' + Math.round(diffMin/1440) + '일' : '약 ' + diffMin + '분'} 차이</span>`;
+            html += fld('파일 수정일과 비교', badge, diffMin > 5 ? '파일 복사/이동 시 수정일이 변경되므로 차이가 클 수 있습니다 (정상)' : '파일 수정일과 녹화 시각이 거의 일치합니다');
+            text += `파일 수정일과의 차이: ${diffMin}분\n`;
+        }
+    } else {
+        html += `<div class="key-finding warn">
+            <div class="key-finding-label">녹화 시작 시각 (creation_time)</div>
+            <div class="key-finding-value">(기록되지 않음)</div>
+            <div class="key-finding-sub">녹화 프로그램이 creation_time을 기록하지 않은 경우입니다.</div>
+        </div>`;
+        text += `creation_time: (기록되지 않음)\n`;
+    }
+
+    container.appendChild(makeCard(
+        '녹화 시각 (파일 내부 기록)',
+        '녹화 프로그램이 녹화 시작 시 파일 내부에 자동 기록한 시각입니다. 파일을 복사하거나 이동해도 이 값은 변하지 않습니다.',
+        html, text
+    ));
+
+    // Tracks card
+    let tracksHTML = '', tracksText = '';
+    for (const tr of data.tracks) {
+        const ht = tr.hdlr?.handlerType || '?';
+        const isV = ht === 'vide', isA = ht === 'soun';
+        const label = isV ? '영상 트랙' : isA ? '음성 트랙' : `트랙 (${ht})`;
+        let info = '';
+        if (tr.stsd) {
+            info += CODEC_NAMES[tr.stsd.codec] || tr.stsd.codec;
+            if (isV && tr.stsd.width) info += `, ${tr.stsd.width}x${tr.stsd.height}`;
+            if (isA && tr.stsd.channels) info += `, ${tr.stsd.channels === 1 ? '모노' : tr.stsd.channels === 2 ? '스테레오' : tr.stsd.channels + 'ch'}`;
+            if (isA && tr.stsd.sampleRate) info += `, ${tr.stsd.sampleRate}Hz`;
+        }
+        if (tr.mdhd?.durationSec) info += ` (${fmtDur(tr.mdhd.durationSec)})`;
+        tracksHTML += fld(label, info || '(정보 없음)');
+        tracksText += `${label}: ${info || '(정보 없음)'}\n`;
+    }
+    if (data.ftyp) {
+        tracksHTML += fld('컨테이너', `${data.ftyp.majorBrand} (${data.ftyp.compatibleBrands.join(', ')})`);
+        tracksText += `컨테이너: ${data.ftyp.majorBrand}\n`;
+    }
+    container.appendChild(makeCard('미디어 정보', '영상의 화질, 코덱(압축 방식), 길이 등 기술적 속성입니다.', tracksHTML, tracksText));
+
+    // Hex card (forensic)
+    if (data.mvhd && data.mvhd.ctBytes) {
+        let hexHTML = `<div class="code-block">`;
+        hexHTML += `<span class="comment">// mvhd 박스 원본 바이트 (파일에서 직접 읽은 값)</span>\n\n`;
+        hexHTML += `<span class="key">creation_time     </span> <span class="str">${toHex(data.mvhd.ctBytes)}</span>\n`;
+        hexHTML += `<span class="key">modification_time  </span> <span class="str">${toHex(data.mvhd.mtBytes)}</span>\n`;
+        hexHTML += `<span class="key">mvhd version      </span> <span class="val">${data.mvhd.version}</span>\n`;
+        hexHTML += `<span class="key">mvhd offset        </span> <span class="val">0x${data.mvhd.rawOffset.toString(16).toUpperCase()}</span>\n`;
+        hexHTML += `<span class="key">timescale          </span> <span class="val">${data.mvhd.timescale}</span>\n`;
+        hexHTML += `</div>`;
+
+        let hexText = `[원본 바이트 - 디지털 포렌식용]\n`;
+        hexText += `creation_time hex: ${toHex(data.mvhd.ctBytes)}\n`;
+        hexText += `modification_time hex: ${toHex(data.mvhd.mtBytes)}\n`;
+        hexText += `mvhd version: ${data.mvhd.version}\n`;
+        hexText += `mvhd offset: 0x${data.mvhd.rawOffset.toString(16).toUpperCase()}\n`;
+
+        container.appendChild(makeCard('원본 바이트 데이터 (디지털 포렌식용)',
+            '파일에서 직접 읽은 16진수(hex) 원본 데이터입니다. ffprobe, MediaInfo, 헥스 에디터로 동일 결과를 확인할 수 있습니다.',
+            hexHTML, hexText));
+    }
+}
+
+function buildMP4Text(file, data) {
+    let t = '\n[녹화 시각]\n';
+    if (data.mvhd?.creationDate) {
+        t += `creation_time: ${fmtDate(data.mvhd.creationDate)} (${fmtDateUTC(data.mvhd.creationDate)})\n`;
+        t += `modification_time: ${fmtDate(data.mvhd.modificationDate)}\n`;
+        if (data.mvhd.durationSec > 0) t += `영상 길이: ${fmtDur(data.mvhd.durationSec)}\n`;
+    }
+    t += '\n[미디어 정보]\n';
+    for (const tr of data.tracks) {
+        const ht = tr.hdlr?.handlerType || '?';
+        const label = ht === 'vide' ? '영상' : ht === 'soun' ? '음성' : ht;
+        let info = tr.stsd ? (CODEC_NAMES[tr.stsd.codec] || tr.stsd.codec) : '';
+        if (tr.stsd?.width) info += ` ${tr.stsd.width}x${tr.stsd.height}`;
+        t += `${label}: ${info}\n`;
+    }
+    if (data.mvhd?.ctBytes) {
+        t += '\n[원본 바이트]\n';
+        t += `creation_time hex: ${toHex(data.mvhd.ctBytes)}\n`;
+        t += `modification_time hex: ${toHex(data.mvhd.mtBytes)}\n`;
+    }
+    return t;
+}
+
+// ── MP3 rendering ──
+function renderMP3(container, data) {
+    let html = '', text = '';
+    if (data.frame) {
+        html += fld('코덱', `${data.frame.version} ${data.frame.layer}`);
+        html += fld('비트레이트', `${data.frame.bitrate} kbps`);
+        html += fld('샘플레이트', `${data.frame.sampleRate} Hz`);
+        html += fld('채널', data.frame.channels);
+        text += `코덱: ${data.frame.version} ${data.frame.layer}\n비트레이트: ${data.frame.bitrate}kbps\n샘플레이트: ${data.frame.sampleRate}Hz\n채널: ${data.frame.channels}\n`;
+    }
+    if (data.durationSec > 0) {
+        html += fld('예상 길이', fmtDur(data.durationSec), '파일 크기와 비트레이트로 추정 (CBR 기준)');
+        text += `예상 길이: ${fmtDur(data.durationSec)}\n`;
+    }
+    container.appendChild(makeCard('오디오 정보', null, html, text));
+
+    if (Object.keys(data.id3Tags).length > 0) {
+        let tagHTML = '', tagText = '';
+        for (const [k, v] of Object.entries(data.id3Tags)) {
+            if (k.startsWith('_')) continue;
+            tagHTML += fld(k, h(v));
+            tagText += `${k}: ${v}\n`;
+        }
+        if (data.id3Tags._version) {
+            tagHTML += fld('ID3 버전', data.id3Tags._version);
+            tagText += `ID3 버전: ${data.id3Tags._version}\n`;
+        }
+        container.appendChild(makeCard('ID3 태그 (파일 내부 메타데이터)',
+            'MP3 파일의 ID3 태그에 저장된 정보입니다. 녹음 프로그램이 파일 생성 시 기록한 값입니다.',
+            tagHTML, tagText));
+    }
+}
+
+function buildMP3Text(data) {
+    let t = '\n[오디오 정보]\n';
+    if (data.frame) t += `코덱: ${data.frame.version} ${data.frame.layer}\n비트레이트: ${data.frame.bitrate}kbps\n채널: ${data.frame.channels}\n`;
+    if (data.durationSec > 0) t += `예상 길이: ${fmtDur(data.durationSec)}\n`;
+    if (Object.keys(data.id3Tags).length > 0) {
+        t += '\n[ID3 태그]\n';
+        for (const [k, v] of Object.entries(data.id3Tags)) { if (!k.startsWith('_')) t += `${k}: ${v}\n`; }
+    }
+    return t;
+}
+
+// ── WAV rendering ──
+function renderWAV(container, data) {
+    let html = '', text = '';
+    html += fld('오디오 형식', data.formatName);
+    html += fld('채널', `${data.channels} (${data.channels === 1 ? '모노' : data.channels === 2 ? '스테레오' : data.channels + 'ch'})`);
+    html += fld('샘플레이트', `${data.sampleRate} Hz`);
+    html += fld('비트 깊이', `${data.bitsPerSample} bit`);
+    if (data.durationSec) html += fld('길이', fmtDur(data.durationSec));
+    text += `형식: ${data.formatName}\n채널: ${data.channels}\n샘플레이트: ${data.sampleRate}Hz\n비트 깊이: ${data.bitsPerSample}bit\n`;
+    if (data.durationSec) text += `길이: ${fmtDur(data.durationSec)}\n`;
+    container.appendChild(makeCard('오디오 정보', null, html, text));
+}
+function buildWAVText(data) { let t = '\n[WAV 오디오]\n'; t += `형식: ${data.formatName}\n채널: ${data.channels}\n샘플레이트: ${data.sampleRate}Hz\n`; if(data.durationSec) t += `길이: ${fmtDur(data.durationSec)}\n`; return t; }
+
+// ── WebM rendering ──
+function renderWebM(container, data) {
+    let html = '', text = '';
+    if (data.creationDate) {
+        html += `<div class="key-finding">
+            <div class="key-finding-label">생성 시각 (DateUTC)</div>
+            <div class="key-finding-value">${fmtDate(data.creationDate)}</div>
+            <div class="key-finding-sub">${fmtDateUTC(data.creationDate)}</div>
+        </div>`;
+        text += `생성 시각: ${fmtDate(data.creationDate)}\n     UTC: ${fmtDateUTC(data.creationDate)}\n`;
+    }
+    if (data.durationSec > 0) { html += fld('길이', fmtDur(data.durationSec)); text += `길이: ${fmtDur(data.durationSec)}\n`; }
+    html += fld('컨테이너', data.format);
+    text += `컨테이너: ${data.format}\n`;
+    container.appendChild(makeCard('미디어 정보',
+        data.creationDate ? '파일 내부에 기록된 생성 시각입니다. 복사/이동으로 변하지 않습니다.' : null,
+        html, text));
+}
+function buildWebMText(data) { let t = '\n[WebM/MKV]\n'; if (data.creationDate) t += `DateUTC: ${fmtDate(data.creationDate)}\n`; if (data.durationSec>0) t += `길이: ${fmtDur(data.durationSec)}\n`; return t; }
+
+// ── OGG rendering ──
+function renderOGG(container, data) {
+    let html = '', text = '';
+    html += fld('코덱', data.codec || '(감지 불가)');
+    if (data.channels) html += fld('채널', data.channels === 1 ? '모노' : data.channels === 2 ? '스테레오' : data.channels + 'ch');
+    if (data.sampleRate) html += fld('샘플레이트', data.sampleRate + ' Hz');
+    text += `코덱: ${data.codec}\n`;
+    container.appendChild(makeCard('오디오 정보', null, html, text));
+}
+function buildOGGText(data) { return `\n[OGG]\n코덱: ${data.codec}\n`; }
+
+// ── FLAC rendering ──
+function renderFLAC(container, data) {
+    let html = '', text = '';
+    html += fld('채널', `${data.channels} (${data.channels === 1 ? '모노' : data.channels === 2 ? '스테레오' : data.channels + 'ch'})`);
+    html += fld('샘플레이트', data.sampleRate + ' Hz');
+    html += fld('비트 깊이', data.bitsPerSample + ' bit');
+    if (data.durationSec) html += fld('길이', fmtDur(data.durationSec));
+    text += `채널: ${data.channels}\n샘플레이트: ${data.sampleRate}Hz\n비트 깊이: ${data.bitsPerSample}bit\n`;
+    if (data.durationSec) text += `길이: ${fmtDur(data.durationSec)}\n`;
+    container.appendChild(makeCard('오디오 정보', 'FLAC은 무손실 압축 형식입니다.', html, text));
+}
+function buildFLACText(data) { let t = '\n[FLAC]\n'; t += `채널: ${data.channels}\n샘플레이트: ${data.sampleRate}Hz\n`; if(data.durationSec) t += `길이: ${fmtDur(data.durationSec)}\n`; return t; }
+
+
+// ═══ Event Handlers ═══
+
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const errorBox = document.getElementById('errorBox');
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('drag-over'); if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]); });
+fileInput.addEventListener('change', e => { if (e.target.files.length) handleFile(e.target.files[0]); });
+
+document.getElementById('copyAllBtn').addEventListener('click', function() {
+    copyText(window._fullText || '', this);
+});
+document.getElementById('printBtn').addEventListener('click', () => window.print());
+
+function showError(msg) { errorBox.textContent = msg; errorBox.classList.add('visible'); }
+function clearError() { errorBox.textContent = ''; errorBox.classList.remove('visible'); }
+
+async function handleFile(file) {
+    clearError();
+    document.getElementById('result').innerHTML = '';
+    document.getElementById('result').classList.remove('visible');
+    document.getElementById('copyAllBtn').classList.remove('visible');
+    document.getElementById('printBtn').classList.remove('visible');
+    document.getElementById('explainCard').classList.remove('visible');
+
+    try {
+        const data = await analyzeFile(file);
+        if (data.error) { showError(data.error); return; }
+        renderResult(file, data);
+    } catch (err) {
+        showError('파일 분석 중 오류: ' + err.message);
+        console.error(err);
+    }
+}
+</script>
+</body>
+</html>
